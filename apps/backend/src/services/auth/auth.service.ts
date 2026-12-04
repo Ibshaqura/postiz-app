@@ -160,6 +160,21 @@ export class AuthService {
     }
   }
 
+  // An existing, activated email/password account can also sign in with
+  // Google, as long as Google has verified that the address belongs to it.
+  private async getVerifiedEmailUser(
+    provider: Provider,
+    providerUser: { email: string; emailVerified?: boolean }
+  ) {
+    if (provider !== Provider.GOOGLE || !providerUser.emailVerified) {
+      return null;
+    }
+    const emailUser = await this._userService.getUserByEmail(
+      providerUser.email
+    );
+    return emailUser?.activated ? emailUser : null;
+  }
+
   private async loginOrRegisterProvider(
     provider: Provider,
     body: CreateOrgUserDto,
@@ -181,15 +196,9 @@ export class AuthService {
       return user;
     }
 
-    // An existing email/password account can also sign in with Google,
-    // as long as Google has verified that the address belongs to the user.
-    if (provider === Provider.GOOGLE && providerUser.emailVerified) {
-      const emailUser = await this._userService.getUserByEmail(
-        providerUser.email
-      );
-      if (emailUser) {
-        return emailUser;
-      }
+    const emailUser = await this.getVerifiedEmailUser(provider, providerUser);
+    if (emailUser) {
+      return emailUser;
     }
 
     if (!(await this.canRegister(provider))) {
@@ -357,10 +366,11 @@ export class AuthService {
     if (!user) {
       throw new Error('Invalid user');
     }
-    const checkExists = await this._userService.getUserByProvider(
-      user.id,
-      provider as Provider
-    );
+    const checkExists =
+      (await this._userService.getUserByProvider(
+        user.id,
+        provider as Provider
+      )) || (await this.getVerifiedEmailUser(provider as Provider, user));
     if (checkExists) {
       // Existing user signing in via OAuth while holding a valid team invite.
       // This path bypasses routeAuth, so join the inviting org here too (OAuth
