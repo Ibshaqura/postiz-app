@@ -181,6 +181,17 @@ export class AuthService {
       return user;
     }
 
+    // An existing email/password account can also sign in with Google,
+    // as long as Google has verified that the address belongs to the user.
+    if (provider === Provider.GOOGLE && providerUser.emailVerified) {
+      const emailUser = await this._userService.getUserByEmail(
+        providerUser.email
+      );
+      if (emailUser) {
+        return emailUser;
+      }
+    }
+
     if (!(await this.canRegister(provider))) {
       throw new Error('Registration is disabled');
     }
